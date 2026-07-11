@@ -1,96 +1,95 @@
-# ZAP RAG MCP — tool reference
+# ZAP RAG MCP — full tool reference
 
-Load this when implementing calls or debugging tool responses.
+**STRICT priority:** see [priority.md](priority.md) — Tier 1 ZAP (this entire matrix) before native search or agent own capabilities.
+
+## Contents
+
+- Server
+- RAG tools
+- Control tools
+- FS tools
+- PSI / IDE intelligence tools
+- Symbol targeting
+- Relevance checklist
 
 ## Server
 
-- MCP server name: `zap-rag` (embedded IntelliJ JSON-RPC)
-- Protocol: MCP tools/list + tools/call over HTTP POST `/mcp` (or SSE `/sse`)
-- Fully qualified form (when client requires it): `zap-rag:zap_rag_search`, etc.
+- MCP server name: `zap-rag`
+- POST `/mcp` · SSE `/sse` · Health `/health`
+- Fully qualified form when needed: `zap-rag:zap_find_usages`
 
-## `zap_rag_status`
+## RAG tools
 
-No arguments.
+### `zap_rag_status`
 
-| Field | Meaning |
-|-------|---------|
-| `ok` | DB pool open |
-| `db_path` | SQLite path |
-| `code_chunks` / `chunk_embeddings` / `class_summaries_with_embedding` | Index fill |
-| `glossary_terms` | Query-expand glossary size |
-| `embedding_model` | Must match stored vectors |
-| `default_retrieval_mode` | Settings default |
-| `fts_rrf_enabled` | FTS5 + RRF fusion |
-| `query_expand_enabled` | Glossary / reverse-Q expand |
-| `multi_field_embed` | Per-field summary vectors |
-| `vector_cache_enabled` | RAM embedding cache |
-| `active_searches` | In-flight MCP searches |
-| `kill_switch_generation` | Monotonic kill generation |
-| `tools` | Comma-separated tool list |
+No args. Returns counts, model, FTS/RRF/expand/cache flags, `tools` list, active searches.
 
-## `zap_rag_search`
+### `zap_rag_search`
 
-| Arg | Type | Required | Notes |
-|-----|------|----------|--------|
-| `query` | string | yes | Natural language or code-oriented |
-| `mode` | enum | no | `PLAIN` \| `HYBRID` \| `HYBRID_RERANK` |
-| `top_k` | int | no | 1–50, default 10 |
-| `entity_type` | enum | no | `ALL` \| `class` \| `method` |
-| `project_path` | string | no | Scope to `job_runs.project_path` |
-| `request_id` | string | no | For cancel / client tracking |
+| Arg | Required | Notes |
+|-----|----------|--------|
+| `query` | yes | NL or code question |
+| `mode` | no | `PLAIN` \| `HYBRID` \| `HYBRID_RERANK` |
+| `top_k` | no | 1–50 |
+| `entity_type` | no | `ALL` \| `class` \| `method` |
+| `project_path` | no | Scope multi-project DB |
+| `request_id` | no | Cancel tracking |
 
-### Result shape
+## Control tools
 
-- Top: `request_id`, `query`, `mode`, `count`, `embedding_model`
-- `results[]`: `rank`, `score`, `entity_type`, `name`, `qualified_name`, `class_name`, `package`, `source_file`, `start_line`, `end_line`, `snippet`, `graph_id`
-- Cancelled: `{ "cancelled": true, "request_id", "message" }`
+### `zap_rag_cancel`
 
-### Modes
+`request_id` optional (omit = latest).
 
-| Mode | Pipeline | Needs |
-|------|----------|--------|
-| `PLAIN` | Cosine over chunk embeddings | Chunks + embeddings |
-| `HYBRID` | Summaries + code + optional FTS/RRF/expand/multi-field | Summaries preferred |
-| `HYBRID_RERANK` | Hybrid + LLM rerank | Chat provider + rerank setting |
+### `zap_rag_kill_switch`
 
-## `zap_rag_cancel`
+`reason` optional. Stops all ZAP jobs/searches/HTTP; keeps index.
 
-| Arg | Notes |
-|-----|--------|
-| `request_id` | Optional; omit = cancel latest |
+## FS tools (read-only)
 
-## `zap_rag_kill_switch`
+| Tool | Args | Limits |
+|------|------|--------|
+| `zap_list_directory` | `path?` | max 200 entries |
+| `zap_glob_files` | `pattern*`, `under?` | max 100 files |
+| `zap_read_file` | `path*`, `start_line?`, `end_line?` | ~80k chars; under project root |
 
-| Arg | Notes |
-|-----|--------|
-| `reason` | Optional log string |
+## PSI / IDE intelligence (read-only, needs open project + indexing)
 
-Stops index jobs, UI/MCP searches, embed/LLM HTTP, re-embed. Does not delete index.
+Symbol tools accept **`fqn` and/or `path`+`line`+`symbol`**.
 
-## IDE fallbacks
+| Tool | Extra args | Returns |
+|------|------------|---------|
+| `zap_find_usages` | `max_results` | usage locations + snippets |
+| `zap_goto_definition` | — | definition location, signature, javadoc |
+| `zap_find_implementations` | `max_results` | implementing classes or overriding methods |
+| `zap_type_hierarchy` | `max_results`, `depth` | supers + subtypes |
+| `zap_call_hierarchy` | `direction` (`callers`\|`callees`\|`both`), `max_results` | callers and/or callees |
+| `zap_symbol_info` | — | kind, modifiers, signature, javadoc |
+| `zap_class_structure` | — | fields, methods, constructors, inners |
+| `zap_find_tests` | `max_results` | related tests + classes under test |
+| `zap_problems` | `path?`, `severity`, `max_results` | ERROR/WARNING/INFO highlights |
+| `zap_vcs_blame` | `path*`, `start_line`, `end_line`, `max_lines` | revision/author per line |
 
-### `zap_list_directory`
+### Symbol targeting
 
-| Arg | Notes |
-|-----|--------|
-| `path` | Relative to project root; default `.` |
+| Form | Example |
+|------|---------|
+| Class FQN | `com.demo.RetryPolicy` |
+| Method FQN | `com.demo.RetryPolicy#shouldRetry` |
+| Path + line | `path=src/.../X.java`, `line=42` |
+| Path + symbol | `path=...`, `symbol=shouldRetry` |
 
-### `zap_glob_files`
+Dumb mode (IDE still indexing) → tools return a clear error; retry after indexing.
 
-| Arg | Notes |
-|-----|--------|
-| `pattern` | Required, e.g. `**/*Service.java` |
-| `under` | Optional subdirectory |
+`zap_problems` without path scans **open editors** only.
 
-### `zap_read_file`
-
-| Arg | Notes |
-|-----|--------|
-| `path` | Required |
-| `start_line` / `end_line` | Optional 1-based |
+`zap_vcs_blame` requires VCS mapping + annotation provider (e.g. Git enabled).
 
 ## Relevance checklist
 
-**Relevant:** snippet answers the question; path matches domain; entity names match intent.
-
-**Not relevant:** `count == 0`; unrelated packages; boilerplate-only snippets → escalate mode or IDE fallbacks.
+1. RAG hit answers “about this”
+2. Usages/hierarchy answer “who calls / who implements”
+3. Structure/symbol_info for API surface
+4. Problems for broken code context
+5. Blame for history
+6. FS only when path discovery fails
