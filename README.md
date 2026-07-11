@@ -83,7 +83,7 @@ See [`mcp.example.json`](mcp.example.json). Example:
 
 ## Agent skill
 
-See [`.grok/skills/zap-rag-mcp/SKILL.md`](.grok/skills/zap-rag-mcp/SKILL.md) for how coding agents should call the tools.
+See [`.grok/skills/searching-zap-rag/SKILL.md`](.grok/skills/searching-zap-rag/SKILL.md) (Anthropic Agent Skills: third-person description, progressive `references/`) for how coding agents should call the tools.
 
 ## Related
 
