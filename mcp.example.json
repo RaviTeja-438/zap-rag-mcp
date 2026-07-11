@@ -1,0 +1,23 @@
+{
+  "mcpServers": {
+    "zap-rag": {
+      "command": "C:\\Users\\USER\\Documents\\ai101\\zap-rag-mcp\\.venv\\Scripts\\python.exe",
+      "args": [
+        "C:\\Users\\USER\\Documents\\ai101\\zap-rag-mcp\\server.py"
+      ],
+      "env": {
+        "ZAP_DB_PATH": "C:\\REPLACE\\path\\to\\rag.db",
+        "ZAP_EMBEDDING_BASE_URL": "http://127.0.0.1:11434/v1",
+        "ZAP_EMBEDDING_API_KEY": "ollama",
+        "ZAP_EMBEDDING_MODEL": "nomic-embed-text",
+        "ZAP_CHAT_BASE_URL": "http://127.0.0.1:11434/v1",
+        "ZAP_CHAT_API_KEY": "ollama",
+        "ZAP_CHAT_MODEL": "llama3.2",
+        "ZAP_RETRIEVAL_MODE": "PLAIN",
+        "ZAP_TOP_K": "10",
+        "ZAP_PROJECT_PATH": "C:\\REPLACE\\path\\to\\java\\project",
+        "ZAP_SEARCH_ENTIRE_DATABASE": "false"
+      }
+    }
+  }
+}
